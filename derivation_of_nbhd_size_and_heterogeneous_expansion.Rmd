@@ -1,0 +1,367 @@
+---
+title: "Derivation of Wright's Neighborhood Size and Heterogeneous Expansion"
+author: "Ivana Barnes"
+date: "2026-05-20"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+This writeup + code works out the math underlying the concept of Wright's neighborhood size, and then implements a calculation of Wright's neighborhood size for when density is non-constant over a landscape.
+
+## Wright's neighborhood size:
+
+In a population with uniform density ($\rho$) and a gaussian dispersal kernel with dispersal width ($\sigma$), we can calculate the probability of identity by descent between two alleles that are in the same spatial location. Wright's neighborhood size is then the number of individuals in a panmictic population that would result in the same P(IBD). 
+
+In a panmictic population, spatial location has no affect on relatedness, so the probability that two alleles in the same location share an ancestor is the same as the probability that any two randomly sampled alleles share an ancestor: $P(IBD) = \frac{1}{2N}$. So Wright's neighborhood size ($N$) is just $N = \frac{1}{2*P(IBD)}$.
+
+## Calculating $P(IBD)$:
+
+To calculate $P(IBD)$ of two alleles in the same location, let's call the two individuals A and B, and define their location on the landscape as the origin (0,0). Now let's draw a set of rings around their location with width dr. We are going to work out the logic for a set of discrete rings, and then end up integrating over them as dr gets infinitely small.
+
+```{r}
+# set up plot
+par(mar = c(0,0,0,0), oma = c(0,0,0,0))
+plot(NA, xlim = c(0,1), ylim = c(0,1), asp = 1, 
+     axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "")
+
+# point O
+points(x=0.5, y=0.5, pch = 19)
+
+# rings
+symbols(x=0.5, y=0.5, circles = 0.1, inches = FALSE, add = T)
+symbols(x=0.5, y=0.5, circles = 0.2, inches = FALSE, add = T)
+symbols(x=0.5, y=0.5, circles = 0.3, inches = FALSE, add = T)
+symbols(x=0.5, y=0.5, circles = 0.4, inches = FALSE, add = T)
+symbols(x=0.5, y=0.5, circles = 0.5, inches = FALSE, add = T)
+
+# line for dr
+lines(x=c(0.5+0.3,0.5+0.4), y = c(0.5,0.5))
+
+# labels
+text(x = 0.5+0.04, y = 0.5+0.04, labels = "O")
+text(x = 0.5+0.35, y = 0.5+0.03, labels = "dr")
+
+```
+
+If A and B share an ancestor, then both their ancestors must be in the same ring (because both their ancestors are the same individual). But it is possible they have different parents but their parents are still within the same ring. So we need to consider both P(both parents in the same ring) and P(parents are the same | parents in the same ring). We don't have to worry about any cases where parents are in different rings because P(parents are the same | parents are in different rings) = 0. So we need to consider all the ways that parents can be in the same ring, eg. both are in ring 1, both are in ring 2, etc. We can call the radius at the middle of ring k $r_k$.
+
+So P(IBD) becomes:
+
+$$P(IBD) = \sum_{k=1}^{k=\infty}P(IBD|\text{both parents in ring k})*P(\text{both parents in ring k}) = \\ \sum_{k=1}^{k=\infty}P(IBD|\text{both parents in ring k})*P(\text{parent of A in ring k})*P(\text{parent of B in ring k})$$
+#### $P(\text{parent of A in ring k})$
+
+To get $P(\text{parent of A in ring k})$, we consider that there is a gaussian dispersal kernel with width $\sigma$. This means that the probability density function (PDF) of A's parent's location is the PDF of a multivariate normal distribution with 2 dimensions. The PDF of the 2D MVN in polar coordinates (as a function of $r$, the radius from the center) is:
+
+$$f(r) = \frac{1}{2\pi\sigma^2}e^{-\frac{r^2}{2\sigma^2}}$$
+(see the end for how this was derived).
+
+This is the probability density for any one point of radius $r$ away from the origin, but to get the probabilty mass that parent A is within rink k, we have to integrate over all points within the ring k. As dr approaches 0, this can be approximated by calculating the ring area as a rectangle area where the length is the circumference of the circle and the width is dr. This is essentially integrating over $dr$ and $d\theta$. We get:
+
+$P(\text{parent of A in ring k}) = P(\text{parent of B in ring k}) = f(r_k)*2\pi r_k*dr$
+
+#### $P(IBD|\text{both parents in ring k})$
+
+Now we have to determine $P(IBD|\text{both parents in ring k})$. As dr approaches 0, we can assume that all individuals within ring k are of equal distance from point O. This means that if we know that both A and B's ancestors are within ring k, all ancestors within ring k have the same probability of being A or B's ancestor. So the probability that they share an ancestor is just the probability of randomly sampling the same individual from ring k twice, or $\frac{1}{\text{number of alleles within ring k}}$. This is kind of like thinking of the ring as a little panmictic population. Assuming a constant density population, the number of alleles within ring k is just the area enclosed by ring k times the density. We already determined that the area can be approximated by $2\pi r_k*dr$, so this is just $2\rho* 2\pi r_k*dr$. We multiply $\rho$ by two because it is the density of individuals, so the density of alleles is twice that in a diploid population. So altogether, we get
+
+$$P(IBD|\text{both parents in ring k}) = \frac{1}{2\rho* 2\pi r_k*dr}$$
+
+#### Bringing these probabilities together
+
+We know that 
+
+$$P(IBD) = \sum_{k=1}^{k=\infty}P(IBD|\text{both parents in ring k})*P(\text{parent of A in ring k})*P(\text{parent of B in ring k})$$
+
+And that for some ring k, 
+
+$$P(\text{parent of A in ring k}) = P(\text{parent of B in ring k}) = f(r_k)*2\pi r_k*dr$$
+
+and 
+
+$$P(IBD|\text{both parents in ring k}) = \frac{1}{2\rho* 2\pi r_k*dr}$$
+
+So plugging these in, we get:
+
+$$P(IBD) = \sum_{k=1}^{k=\infty} \frac{1}{2\rho* 2\pi r_k*dr} \ * (f(r_k)*2\pi r_k*dr)^2$$
+
+which simplifies to:
+
+$$P(IBD) = \sum_{k=1}^{k=\infty} \frac{f(r_k)^2*\pi r_k*dr}{\rho}$$
+
+And now if we assume that dr approaches 0, we can express this as an integral:
+
+$$P(IBD) = \int_{0}^{\infty} \frac{f(r)^2*\pi r*dr}{\rho}$$
+The squared gaussian function is probably hard to integrate, so I will just calculate P(IBD) using the definite integral in R.
+Instead of evaluating to infinity, I can just evaluate to some large radius relative to $\sigma$, since the contribution of the distant radii approaches 0 and eventually becomes negligible. This makes sense, as the probability that A and B have ancestors multiple times further away than the dispersal distance is essentially 0. I'm using a cutoff of $7\sigma$, which is very conservative. 
+
+## Functions
+
+Here is the code to calculate $f(r)$ given $\sigma$ and $\rho$.
+
+```{r}
+dmvn_polar_point <- function(r,sigma){
+  return((1/(2*pi*(sigma^2)))*exp(-1*((r^2)/(2*(sigma^2)))))   
+}
+```
+
+And then from there to calculate the integral above for $P(IBD)$
+
+```{r}
+PIBD <- function(sigma,rho){
+  return(integrate(f = function(r){
+    return((dmvn_polar_point(r,sigma)^2)*pi*r*(1/rho))
+  },
+  lower = 0,
+  upper = 7*sigma)$value)
+}
+```
+
+## Calculating P(IBD)
+
+Now I'll plug some numbers in to get P(IBD)
+
+```{r}
+# vary the demographic parameters
+rho <- c(20,20,20,60,60,60,500,500,500)
+sigma <- c(0.01,0.1,0.15,0.01,0.1,0.15,0.01,0.1,0.15)
+
+# calculate P(IBD) for each of them (loop because the integral function isn't vectorized)
+PIBD_vec <- rep(NA, length(sigma))
+for(i in 1:length(PIBD_vec)){PIBD_vec[i] <- PIBD(sigma[i],rho[i])}
+PIBD_vec
+```
+
+Now we can calculate Wright's neighborhood size given P(IBD), where $N = \frac{1}{2P(IBD)}$.
+The equation for Wright's neighborhood size is $N = 4\pi  \rho  \sigma^2$, so I'll also calculate that and see if they are the same.
+
+```{r, fig.width=6, fig.height=6}
+# calculate the neighborhood size given P(IBD)
+neighborhood_size_calculated <- 1/(2*PIBD_vec)
+# calculate the neighborhood size given it's equation
+neighborhood_size_definition <- 4*pi*rho*(sigma^2)
+par(mar = c(5,5,2,2))
+plot(neighborhood_size_calculated ~ neighborhood_size_definition, asp = 1, 
+     xlab = "N by definition", ylab = "N calculated")
+abline(a = 0, b = 1)
+```
+
+We got an estimate of neighborhood size that matches the equation!
+
+# Allowing for a non-constant density
+
+Now I want to see if I can extend this model to account for density that isn't constant over the landscape. To do that, I am incorporating a landscape that is 1 x 1 dimensions, and divided up into little cells where each cell has a different density. I'm going to simulate a landscape where there is autocorrelation in density across space, so that it models a scenario where there is a spatially autocorrelated environmental variable, that determines suitability, and so density is higher when this variable is higher and so on. But the calculation should be able to work on any density landscape, so long as none of the densities are 0, also keep in mind that dispersal should be small enough that all points within $3\sigma$ of the focal point are included on the landscape. 
+
+In this framework, we keep the same logic as before, but now instead of integrating over rings, I will integrate over x and y. 
+
+#### $P(\text{parent of A in cell k})$:
+
+For $P(\text{parent of A in cell k})$, now we have some cell k, with position $x_k$ and $y_k$. We can get the PDF of the MVN by just calculating the radius from x and y, so $f(r_k) = f(\sqrt{x_k^2 + y_k^2})$. And then to turn this into a probability mass function, we multiply by the area of the cell, so $dxdy$. So 
+
+$$P(\text{parent of A in cell k}) = f(\sqrt{x_k^2 + y_k^2}) dxdy$$
+
+#### $P(IBD|\text{both parents in ring k})$
+
+For $P(IBD|\text{both parents in cell k})$, now we just find the number of individuals within the cell, and accounting for the fact that density is now a function of the x and y positions:
+
+$$P(IBD|\text{both parents in cell k}) = \frac{1}{2\rho(x_k,y_k)dxdy}$$
+#### Bringing these together:
+
+Now to bring these together, we get:
+
+$$P(IBD) = \sum_{k=1}^{k=K}P(IBD|\text{both parents in cell k})*P(\text{parent of A in cell k})*P(\text{parent of B in cell k})$$
+
+which becomes
+
+$$P(IBD) = \sum_{k=1}^{k=K}(f(\sqrt{x_k^2 + y_k^2}) dxdy)^2 * \frac{1}{2\rho(x_k,y_k)dxdy} = \sum_{k=1}^{k=K}\frac{f(\sqrt{x_k^2 + y_k^2})^2dxdy}{2\rho(x_k,y_k)}$$
+We can't integrate this unless f(x,y) is a smooth function - I am assuming that I'm just mapping values, so I keep the riemann approach.
+
+#### function
+
+For this function, I wrote it to take in a k-length vector of x and y positions and densities, and to assume that the dimensions of the full landscape are 1 x 1, and then it also asks for the number of cells the edges are divided into to determine dx and dy, the demographic parameters $\sigma$ and $\rho$, and x and y are just the x and y positions of the focal point so that I can shift the positions by that value - that just allows me to calculate the P(IBD) or neighborhood size for any point on the landscape (except those too close to the edge).
+
+```{r}
+## function to get the P(IBD) across a density landscape - using riemann sums
+pIBD_ncd <- function(sigma,x_pos,y_pos,local_density,NCELLS,x=0,y=0){
+  # find the distance from the focal point (given by arguments x and y) 
+  # (r in the demographic model) for each cell
+  r_vec <- sqrt(((x_pos-x)^2) + ((y_pos-y)^2))
+  # calculate P(IBD) as a Riemann sum over all the cells
+  return(sum((dmvn_polar_point(r_vec,sigma)^2)*(1/(2*local_density))*((1/NCELLS)^2)))
+}
+```
+
+#### Generating a non-constant density
+
+To simulate my spatially autocorrelated density, I define a grid over this landscape with the x and y positions falling in the center of the cell, and I determine the density values from each cell by calculating the distance between each cell and drawing from a multivariate normal distribution where the covariance is a gaussian function of the distance. The NCELLS parameter determines how many cells to divide the height and width into, and the $\phi$ parameter controls the width of the autocorrelation. Once I get my densities, I standardize them to make them all positive and not super close to 0, and then further so that the mean density across the landscape is rho. This matters because it will allow me to compare the neighborhood size to the constant density landscape in a meaningful way. I also plot a map of the density over the landscape to visualize it.
+
+```{r}
+# demographic parameters
+rho <- 60
+sigma <- 0.05
+
+# density map parameters
+NCELLS <- 50
+phi <- 0.05
+
+### generating the density map
+
+# 1 x 1 landscape centered at (0,0), divided into a grid of NCELLS x NCELLS
+# generate the positions at the center of each cell
+positions <- (seq(1,((2*NCELLS) - 1), by = 2)/(2*NCELLS)) - 0.5
+# generate vectors storing x and y positions of each cell
+# the vector indexes starting at the top left and moves down each column
+x_pos <- rep(positions, each = NCELLS)
+y_pos <- rep(rev(positions), times = NCELLS)
+# make a pairwise distance matrix between each cell
+D <- sqrt(outer(x_pos,x_pos,FUN = function(X,Y){return(abs(X-Y))})^2 + 
+            outer(y_pos,y_pos,FUN = function(X,Y){return(abs(X-Y))})^2)
+# make a covariance matrix as a gaussian function of distance
+Sigma <- exp(-(1/2)*(D/phi)^2)
+# draw an environmental value for each cell from a MVN with covariance = Sigma
+local_density_unscaled <- MASS::mvrnorm(n=1, mu = rep(0,nrow(D)), Sigma = Sigma)
+# normalize these values so that they are all positive (and with a little boost from 0)
+# and the mean density is = rho
+local_density_unscaled <- local_density_unscaled - min(local_density_unscaled) + 1
+local_density <- (local_density_unscaled/mean(local_density_unscaled))*rho
+```
+
+```{r}
+### plotting the density map
+
+# make color pallete
+pal <- hcl.colors(100, "Viridis") 
+col_idx <- as.numeric(cut(local_density, breaks = 100))
+
+# plot
+plot(y_pos ~ x_pos, 
+     col = pal[col_idx], 
+     pch = 15,          # Square symbol
+     cex = 1.0,         # Size of squares (adjust based on window size)
+     asp = 1,           # Keep it square
+     axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "")
+```
+
+#### Comparing neighborhood sizes
+
+Now that I have a non-constant density landscape, I can try the function
+
+```{r}
+pIBD_ncd(sigma,x_pos,y_pos,local_density,NCELLS,x=0,y=0)
+```
+
+How does this compare to constant density:
+
+```{r}
+PIBD(sigma,rho)
+```
+
+There is no real way to check if that makes sense, so I'll try with a landscape that is constant but with the non-constant function and see if it's the same:
+
+```{r}
+pIBD_ncd(sigma,x_pos,y_pos,local_density = rep(rho,length(local_density)),NCELLS,x=0,y=0)
+```
+
+This is the same! So I can't be sure this works, but it seems like it's a good sanity check. Now the cool thing is that I can calculate the neighborhood size for all the cells (just consider that points near the edge will be wrong because the landscape doesn't extend far enough for the full integration). But using that I can generate maps of neighborhood size and see how they correspond to the density!
+
+
+```{r}
+local_nbhd_size <- rep(NA, length(local_density))
+## loop over the vector and calculate neighborhood size for every point, using the offsets x and y
+for(i in 1:length(local_density)){
+  local_nbhd_size[i] <- 1/pIBD_ncd(sigma,x_pos,y_pos,local_density,NCELLS,x_pos[i],y_pos[i])
+  #cat(i,"\n")
+}
+
+# cutting off the edges since the neighborhood size can't be estimated there
+local_nbhd_size_plot <- local_nbhd_size
+local_density_plot <- local_density
+
+local_nbhd_size_plot[(abs(x_pos) > 0.5 - 3.5*sigma) | (abs(y_pos) > 0.5 - 3.5*sigma)] <- NA
+local_density_plot[(abs(x_pos) > 0.5 - 3.5*sigma) | (abs(y_pos) > 0.5 - 3.5*sigma)] <- NA
+
+# make color pallete
+pal <- hcl.colors(100, "Viridis") 
+col_idx_density <- as.numeric(cut(local_density_plot, breaks = 100))
+col_idx_nbhd <- as.numeric(cut(local_nbhd_size_plot, breaks = 100))
+
+par(mfrow = c(1,2), oma = c(0, 0, 1, 0), mar = c(0,0,0,0))
+# plot
+plot(y_pos ~ x_pos, 
+     col = ifelse(is.na(col_idx_density), "gray", pal[col_idx_density]), 
+     pch = 15,          # Square symbol
+     cex = 1.0,         # Size of squares (adjust based on window size)
+     asp = 1,           # Keep it square
+     axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "", main = "")
+mtext("Density",line = -2)
+
+plot(y_pos ~ x_pos, 
+     col = ifelse(is.na(col_idx_nbhd), "gray", pal[col_idx_nbhd]), 
+     pch = 15,          # Square symbol
+     cex = 1.0,         # Size of squares (adjust based on window size)
+     asp = 1,           # Keep it square
+     axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "", main = "")
+mtext("Neighborhood Size",line = -2)
+
+mtext(bquote(sigma == .(sigma)), outer = TRUE, line = 0)
+
+```
+
+Now I'll make this a function of sigma so that I can try it out on the same landscape as dispersal width changes!
+
+```{r}
+plot_nbhd <- function(sigma){
+  # check that sigma is small enough that there are points with no edge effects
+  if (sigma >= (1/7)) {stop("sigma > 1/7 (1.14), so all the points are sensitive to edge effects")}
+  local_nbhd_size <- rep(NA, length(local_density))
+  ## loop over the vector and calculate neighborhood size for every point, using the offsets x and y
+  for(i in 1:length(local_density)){
+    local_nbhd_size[i] <- 1/pIBD_ncd(sigma,x_pos,y_pos,local_density,NCELLS,x_pos[i],y_pos[i])
+    #cat(i,"\n")
+  }
+  
+  # cutting off the edges since the neighborhood size can't be estimated there
+  local_nbhd_size_plot <- local_nbhd_size
+  local_density_plot <- local_density
+  
+  local_nbhd_size_plot[(abs(x_pos) > 0.5 - 3.5*sigma) | (abs(y_pos) > 0.5 - 3.5*sigma)] <- NA
+  local_density_plot[(abs(x_pos) > 0.5 - 3.5*sigma) | (abs(y_pos) > 0.5 - 3.5*sigma)] <- NA
+  
+  # make color pallete
+  pal <- hcl.colors(100, "Viridis") 
+  col_idx_density <- as.numeric(cut(local_density_plot, breaks = 100))
+  col_idx_nbhd <- as.numeric(cut(local_nbhd_size_plot, breaks = 100))
+  
+  par(mfrow = c(1,2), oma = c(0, 0, 1, 0), mar = c(0,0,0,0))
+  # plot
+  plot(y_pos ~ x_pos, 
+       col = ifelse(is.na(col_idx_density), "gray", pal[col_idx_density]), 
+       pch = 15,          # Square symbol
+       cex = 1.0,         # Size of squares (adjust based on window size)
+       asp = 1,           # Keep it square
+       axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "", main = "")
+  mtext("Density",line = -2)
+  
+  plot(y_pos ~ x_pos, 
+       col = ifelse(is.na(col_idx_nbhd), "gray", pal[col_idx_nbhd]), 
+       pch = 15,          # Square symbol
+       cex = 1.0,         # Size of squares (adjust based on window size)
+       asp = 1,           # Keep it square
+       axes = FALSE, frame.plot = FALSE, xlab = "", ylab = "", main = "")
+  mtext("Neighborhood Size",line = -2)
+  
+  mtext(bquote(sigma == .(sigma)), outer = TRUE, line = 0)
+}
+```
+
+```{r}
+plot_nbhd(0.00075)
+```
+
+```{r}
+plot_nbhd(0.075)
+```
+
+
+You can see that when $\sigma$ is small, the neighborhood size is basically just the same as the local density, but as $\sigma$ gets larger, the neighborhood size becomes kind of a smoothed out version of the density. This makes sense, as when we think of the panmictic case, that is as though $\sigma$ is very very large, and in that case neighborhood size would be constant even when density isn't because P(IBD) is not dependent on space in that scenario.
